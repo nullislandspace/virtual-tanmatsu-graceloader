@@ -38,6 +38,15 @@ void trap_asinf(cpu_t *cpu) {
 void trap_atanf(cpu_t *cpu) {
     ret_f32(cpu, atanf(arg_f32(cpu, 0)));
 }
+void trap_acosf(cpu_t *cpu) {
+    ret_f32(cpu, acosf(arg_f32(cpu, 0)));
+}
+void trap_tanf(cpu_t *cpu) {
+    ret_f32(cpu, tanf(arg_f32(cpu, 0)));
+}
+void trap_log10f(cpu_t *cpu) {
+    ret_f32(cpu, log10f(arg_f32(cpu, 0)));
+}
 void trap_expf(cpu_t *cpu) {
     ret_f32(cpu, expf(arg_f32(cpu, 0)));
 }

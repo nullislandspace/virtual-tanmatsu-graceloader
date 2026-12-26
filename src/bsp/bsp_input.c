@@ -8,6 +8,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/queue.h"
+#include "gl_input_shim.h"
 
 static char const TAG[] = "bsp_input";
 
@@ -361,26 +362,274 @@ static void handle_text_input_event(SDL_TextInputEvent const* text_event) {
     send_keyboard_event(ascii, text_event->text, modifiers);
 }
 
+// ---- Diagnostics (EMU_INPUT_DEBUG=1) ---------------------------------
+//
+// A dead mouse can come from three different places, and all three look the
+// same on screen: SDL never delivered an event, SDL delivered one with no
+// delta in it, or the app never read the shim. With the variable set the
+// pump says which one it is.
+static bool input_debug(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        cached = (getenv("EMU_INPUT_DEBUG") != NULL) ? 1 : 0;
+    }
+    return cached == 1;
+}
+
+static struct {
+    int motion, button, wheel, key, window, other;
+    int motion_x, motion_y;  // deltas seen since the last summary
+    int logged;
+} s_dbg = {0};
+
+static void debug_summary(void) {
+    static uint32_t s_last_ms = 0;
+    uint32_t        now       = SDL_GetTicks();
+    if (s_last_ms != 0 && now - s_last_ms < 1000) {
+        return;
+    }
+    s_last_ms          = now;
+    s_dbg.motion_x     = 0;
+    s_dbg.motion_y     = 0;
+    ESP_LOGI(TAG,
+             "debug: events key=%d motion=%d button=%d wheel=%d window=%d other=%d, "
+             "mouse focus=%s relative mode=%s, shim asked for the mouse=%s",
+             s_dbg.key, s_dbg.motion, s_dbg.button, s_dbg.wheel, s_dbg.window, s_dbg.other,
+             SDL_GetMouseFocus() ? "yes" : "no", SDL_GetRelativeMouseMode() ? "on" : "off",
+             gl_input_shim_mouse_requested() ? "yes" : "no");
+}
+
+// ---- Mouse and gamepad -------------------------------------------------
+//
+// The host's pointer and gamepad are the emulated badge's USB HID devices:
+// they feed the gl_input shim (src/shims/gl_input_shim.c), which is what
+// gl_input_read_mouse and gl_input_read_gamepad hand to the app. Nothing
+// here touches bsp_input_*, which is as it should be: on the device a mouse
+// is not a keyboard either.
+
+// gl_input has no absolute position, only movement, so SDL's own relative
+// deltas are what we need. In absolute mode those stop the moment the
+// pointer hits the window edge, which cuts a long stroke off; relative mode
+// keeps warping the pointer back to the centre instead. Worth it for an app
+// that looks through the mouse - and only for one, so a menu-driven app
+// still gets a pointer it can click with. EMU_NO_MOUSE_GRAB=1 opts out even
+// then.
+static bool s_mouse_grabbed = false;
+
+static void update_mouse_mode(void) {
+    if (s_mouse_grabbed || getenv("EMU_NO_MOUSE_GRAB") != NULL) {
+        return;
+    }
+    if (!gl_input_shim_mouse_requested()) {
+        return;  // the app has not asked for the mouse yet
+    }
+    if (SDL_SetRelativeMouseMode(SDL_TRUE) == 0) {
+        s_mouse_grabbed = true;
+        ESP_LOGI(TAG,
+                 "Mouse captured in relative mode so strokes are not cut off at the window edge "
+                 "(EMU_NO_MOUSE_GRAB=1 to keep the pointer free)");
+    } else {
+        ESP_LOGW(TAG, "Staying in absolute mouse mode: %s", SDL_GetError());
+    }
+}
+
+static uint8_t mouse_button_bit(Uint8 sdl_button) {
+    switch (sdl_button) {
+        case SDL_BUTTON_LEFT: return GL_INPUT_MOUSE_LEFT;
+        case SDL_BUTTON_MIDDLE: return GL_INPUT_MOUSE_MIDDLE;
+        case SDL_BUTTON_RIGHT: return GL_INPUT_MOUSE_RIGHT;
+        default: return 0;  // extra buttons have no gl_input equivalent
+    }
+}
+
+static void handle_mouse_motion(SDL_MouseMotionEvent const* motion) {
+    if (input_debug()) {
+        s_dbg.motion++;
+        s_dbg.motion_x += motion->xrel;
+        s_dbg.motion_y += motion->yrel;
+        if (s_dbg.logged < 5) {
+            s_dbg.logged++;
+            ESP_LOGI(TAG, "debug: SDL_MOUSEMOTION xrel=%d yrel=%d at (%d,%d) windowid=%u",
+                     motion->xrel, motion->yrel, motion->x, motion->y, motion->windowID);
+        }
+    }
+    gl_input_shim_mouse_motion(motion->xrel, motion->yrel, 0);
+}
+
+static void handle_mouse_wheel(SDL_MouseWheelEvent const* wheel) {
+    // SDL's sign is already gl_input's: positive is away from the user. Both
+    // count one tick per notch on an ordinary wheel.
+    if (input_debug()) {
+        s_dbg.wheel++;
+        ESP_LOGI(TAG, "debug: SDL_MOUSEWHEEL y=%d", wheel->y);
+    }
+    gl_input_shim_mouse_motion(0, 0, wheel->y);
+}
+
+static void handle_mouse_button(SDL_MouseButtonEvent const* button_event) {
+    uint8_t bit = mouse_button_bit(button_event->button);
+    if (bit == 0) {
+        return;
+    }
+    if (input_debug()) {
+        s_dbg.button++;
+        ESP_LOGI(TAG, "debug: SDL_MOUSEBUTTON%s button=%u held=%d",
+                 button_event->state == SDL_PRESSED ? "DOWN" : "UP", button_event->button,
+                 button_event->state == SDL_PRESSED);
+    }
+    gl_input_shim_mouse_button(bit, button_event->state == SDL_PRESSED);
+}
+
+// One gamepad at a time, like the badge's pad_dev.
+static SDL_GameController* s_gamepad = NULL;
+
+// SDL names its buttons; gl_input has its own set of names for whatever a
+// pad's report descriptor numbers. SDL's mapping is the Xbox one, which is
+// the same convention gl_hidhost.c follows for HID pads.
+static struct {
+    SDL_GameControllerButton button;
+    uint32_t                 bit;
+} const s_pad_buttons[] = {
+    {SDL_CONTROLLER_BUTTON_A, GL_INPUT_PAD_A},
+    {SDL_CONTROLLER_BUTTON_B, GL_INPUT_PAD_B},
+    {SDL_CONTROLLER_BUTTON_X, GL_INPUT_PAD_X},
+    {SDL_CONTROLLER_BUTTON_Y, GL_INPUT_PAD_Y},
+    {SDL_CONTROLLER_BUTTON_BACK, GL_INPUT_PAD_SELECT},
+    {SDL_CONTROLLER_BUTTON_START, GL_INPUT_PAD_START},
+    {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, GL_INPUT_PAD_L1},
+    {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, GL_INPUT_PAD_R1},
+    {SDL_CONTROLLER_BUTTON_LEFTSTICK, GL_INPUT_PAD_L3},
+    {SDL_CONTROLLER_BUTTON_RIGHTSTICK, GL_INPUT_PAD_R3},
+    {SDL_CONTROLLER_BUTTON_GUIDE, GL_INPUT_PAD_HOME},
+    // SDL's d-pad covers both a hat switch and pads that report it as four
+    // buttons, which is exactly how gl_input wants it: never from a stick.
+    {SDL_CONTROLLER_BUTTON_DPAD_UP, GL_INPUT_PAD_UP},
+    {SDL_CONTROLLER_BUTTON_DPAD_DOWN, GL_INPUT_PAD_DOWN},
+    {SDL_CONTROLLER_BUTTON_DPAD_LEFT, GL_INPUT_PAD_LEFT},
+    {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, GL_INPUT_PAD_RIGHT},
+};
+
+// SDL's Sint16 axes as gl_input's -127 .. 127, with no deadzone: the badge
+// passes the pad's own value straight through, so this has to as well.
+static int8_t pad_axis(Sint16 value) {
+    return (int8_t)((int32_t)value * 127 / 32767);
+}
+
+static void gamepad_added(int joystick_index) {
+    if (s_gamepad != NULL) {
+        return;  // one at a time
+    }
+    SDL_GameController* pad = SDL_GameControllerOpen(joystick_index);
+    if (pad == NULL) {
+        ESP_LOGW(TAG, "Gamepad %d did not open: %s", joystick_index, SDL_GetError());
+        return;
+    }
+    s_gamepad        = pad;
+    SDL_Joystick* js = SDL_GameControllerGetJoystick(pad);
+    ESP_LOGI(TAG, "Gamepad %04X:%04X %s", SDL_JoystickGetVendor(js), SDL_JoystickGetProduct(js),
+             SDL_GameControllerName(pad));
+}
+
+// The pad is polled, like on the badge: read it as it is now and let the app
+// diff what it gets. SDL closes a device by itself when it goes away, so
+// REMOVED only has to forget the handle.
+static void gamepad_sample(void) {
+    if (s_gamepad == NULL) {
+        return;
+    }
+    gl_input_pad_sample_t sample = {0};
+    for (size_t i = 0; i < sizeof(s_pad_buttons) / sizeof(s_pad_buttons[0]); i++) {
+        if (SDL_GameControllerGetButton(s_gamepad, s_pad_buttons[i].button)) {
+            sample.buttons |= s_pad_buttons[i].bit;
+        }
+    }
+    // Triggers are axes in SDL, 0 .. 32767; gl_input wants 0 .. 255 and a
+    // button bit for a digital pad that only reports them as either end.
+    Sint16 lt = SDL_GameControllerGetAxis(s_gamepad, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+    Sint16 rt = SDL_GameControllerGetAxis(s_gamepad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+    sample.lt = (uint8_t)((int32_t)(lt > 0 ? lt : 0) * 255 / 32767);
+    sample.rt = (uint8_t)((int32_t)(rt > 0 ? rt : 0) * 255 / 32767);
+    if (sample.lt != 0) {
+        sample.buttons |= GL_INPUT_PAD_L2;
+    }
+    if (sample.rt != 0) {
+        sample.buttons |= GL_INPUT_PAD_R2;
+    }
+    sample.lx = pad_axis(SDL_GameControllerGetAxis(s_gamepad, SDL_CONTROLLER_AXIS_LEFTX));
+    sample.ly = pad_axis(SDL_GameControllerGetAxis(s_gamepad, SDL_CONTROLLER_AXIS_LEFTY));
+    sample.rx = pad_axis(SDL_GameControllerGetAxis(s_gamepad, SDL_CONTROLLER_AXIS_RIGHTX));
+    sample.ry = pad_axis(SDL_GameControllerGetAxis(s_gamepad, SDL_CONTROLLER_AXIS_RIGHTY));
+
+    SDL_Joystick* js = SDL_GameControllerGetJoystick(s_gamepad);
+    sample.vid       = SDL_JoystickGetVendor(js);
+    sample.pid       = SDL_JoystickGetProduct(js);
+
+    gl_input_shim_gamepad_report(true, &sample);
+}
+
 static void pump_sdl_events(void) {
     SDL_Event sdl_event;
     while (SDL_PollEvent(&sdl_event)) {
         switch (sdl_event.type) {
+            case SDL_WINDOWEVENT:
+                if (input_debug()) {
+                    s_dbg.window++;
+                    char const *what = "?";
+                    switch (sdl_event.window.event) {
+                        case SDL_WINDOWEVENT_ENTER: what = "mouse entered"; break;
+                        case SDL_WINDOWEVENT_LEAVE: what = "mouse left"; break;
+                        case SDL_WINDOWEVENT_FOCUS_GAINED: what = "keyboard focus"; break;
+                        case SDL_WINDOWEVENT_FOCUS_LOST: what = "no keyboard focus"; break;
+                        case SDL_WINDOWEVENT_SHOWN: what = "shown"; break;
+                        default: break;
+                    }
+                    ESP_LOGI(TAG, "debug: window event %d (%s)", sdl_event.window.event, what);
+                }
+                break;
             case SDL_QUIT:
                 ESP_LOGI(TAG, "Window close requested, exiting simulator");
                 exit(0);
                 break;
             case SDL_KEYDOWN:
             case SDL_KEYUP:
+                if (input_debug()) {
+                    s_dbg.key++;
+                }
                 handle_key_event(&sdl_event.key);
                 break;
             case SDL_TEXTINPUT:
                 handle_text_input_event(&sdl_event.text);
                 break;
+            case SDL_MOUSEMOTION:
+                handle_mouse_motion(&sdl_event.motion);
+                break;
+            case SDL_MOUSEBUTTONDOWN:
+            case SDL_MOUSEBUTTONUP:
+                handle_mouse_button(&sdl_event.button);
+                break;
+            case SDL_MOUSEWHEEL:
+                handle_mouse_wheel(&sdl_event.wheel);
+                break;
+            case SDL_CONTROLLERDEVICEADDED:
+                gamepad_added(sdl_event.jdevice.which);  // an index, not an instance id
+                break;
+            case SDL_CONTROLLERDEVICEREMOVED:
+                s_gamepad = NULL;  // SDL has already closed it
+                gl_input_shim_gamepad_report(false, NULL);
+                break;
             default:
+                if (input_debug()) {
+                    s_dbg.other++;
+                }
                 break;
         }
     }
+    if (input_debug()) {
+        debug_summary();
+    }
     update_key_repeat();
+    gamepad_sample();
+    update_mouse_mode();
 }
 
 esp_err_t bsp_input_internal_init(void) {
@@ -391,6 +640,14 @@ esp_err_t bsp_input_internal_init(void) {
     s_queue = xQueueCreate(64, sizeof(bsp_input_event_t));
     if (s_queue == NULL) {
         return ESP_ERR_NO_MEM;
+    }
+
+    // The host always has a pointer, which is the mouse of this emulated
+    // badge; unplugging it has no host equivalent. A gamepad comes and goes
+    // for real, so its subsystem init only has to be good enough to notice.
+    gl_input_shim_mouse_connected(true);
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
+        ESP_LOGW(TAG, "Gamepad support unavailable: %s", SDL_GetError());
     }
 
     freertos_compat_set_idle_hook(pump_sdl_events);

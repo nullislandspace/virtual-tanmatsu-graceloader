@@ -19,6 +19,7 @@
     X(access) \
     X(adler32) \
     X(acos) \
+    X(acosf) \
     X(asin) \
     X(asinf) \
     X(atan2) \
@@ -133,7 +134,10 @@
     X(fputs) \
     X(__fixdfdi) \
     X(__fixdfsi) \
+    X(__fixsfdi) \
     X(__fixunsdfsi) \
+    X(__fixunssfdi) \
+    X(__fixunssfsi) \
     X(__floatdidf) \
     X(__floatdisf) \
     X(__floatsidf) \
@@ -158,6 +162,8 @@
     X(__gedf2) \
     X(gl_input_get_queue) \
     X(gl_input_read_action) \
+    X(gl_input_read_gamepad) \
+    X(gl_input_read_mouse) \
     X(gl_input_read_navigation_key) \
     X(gl_input_read_scancode) \
     X(gpio_install_isr_service) \
@@ -195,6 +201,7 @@
     X(localtime_r) \
     X(log) \
     X(log10) \
+    X(log10f) \
     X(logf) \
     X(lrintf) \
     X(lroundf) \
@@ -218,6 +225,7 @@
     X(nvs_get_str) \
     X(nvs_get_u16) \
     X(nvs_get_u8) \
+    X(nvs_get_u32) \
     X(nvs_open) \
     X(nvs_settings_get_display_brightness) \
     X(nvs_settings_get_headphone_volume) \
@@ -233,6 +241,7 @@
     X(nvs_set_i32) \
     X(nvs_set_str) \
     X(nvs_set_u16) \
+    X(nvs_set_u32) \
     X(nvs_set_u8) \
     X(opendir) \
     X(pax_background) \
@@ -333,6 +342,7 @@
     X(strtoul) \
     X(strtoull) \
     X(__subdf3) \
+    X(tanf) \
     X(time) \
     X(tolower) \
     X(toupper) \

@@ -20,7 +20,7 @@
 #
 #   make synthracer-build IDF_TOOLS_PATH=~/idf/tools-6.0
 
-APPS := synthminer synthracer portals showreel pogn paperclips floppybird ballz musicalkeyboard nisp hh2027
+APPS := synthminer synthracer portals showreel pogn paperclips floppybird ballz musicalkeyboard nisp hh2027 tuxracer santasrun
 
 APP_DIR_synthminer      := ../tanmatsu-synthminer-grace
 APP_DIR_synthracer      := ../tanmatsu-synthracer-grace
@@ -33,6 +33,8 @@ APP_DIR_ballz           := ../tanmatsu-ballz-grace
 APP_DIR_musicalkeyboard := ../tanmatsu-musicalkeyboard-grace
 APP_DIR_nisp            := ../tanmatsu-nisp-grace
 APP_DIR_hh2027          := ../tanmatsu-hh2027
+APP_DIR_tuxracer        := ../tanmatsu-tuxracer-grace
+APP_DIR_santasrun       := ../tanmatsu-santasrun-grace
 APP_DIRS                := $(foreach name,$(APPS),$(APP_DIR_$(name)))
 
 # Which app `make run` starts.

@@ -80,6 +80,18 @@ void trap___ledf2(cpu_t *cpu) {
 void trap___fixdfsi(cpu_t *cpu) {
     ret_u32(cpu, (uint32_t)(int32_t)arg_f64(cpu, 0));
 }
+// Single-precision sources: the target has the F extension, so an `float`
+// argument arrives in an FP register even though `double` uses the soft
+// integer-register convention.
+void trap___fixsfdi(cpu_t *cpu) {
+    ret_u64(cpu, (uint64_t)(int64_t)arg_f32(cpu, 0));
+}
+void trap___fixunssfdi(cpu_t *cpu) {
+    ret_u64(cpu, (uint64_t)arg_f32(cpu, 0));
+}
+void trap___fixunssfsi(cpu_t *cpu) {
+    ret_u32(cpu, (uint32_t)arg_f32(cpu, 0));
+}
 void trap___floatdidf(cpu_t *cpu) {
     ret_f64(cpu, (double)arg_i64(cpu, 0));
 }
