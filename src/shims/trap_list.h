@@ -84,6 +84,8 @@
     X(__divdi3) \
     X(__eqdf2) \
     X(__errno) \
+    X(__assert_func) \
+    X(__ashldi3) \
     X(esp_cache_msync) \
     X(esp_clk_cpu_freq) \
     X(esp_clk_xtal_freq) \
@@ -159,8 +161,16 @@
     X(gl_input_read_navigation_key) \
     X(gl_input_read_scancode) \
     X(gpio_install_isr_service) \
+    X(gpio_config) \
+    X(gpio_get_level) \
+    X(gpio_intr_disable) \
+    X(gpio_intr_enable) \
+    X(gpio_isr_handler_add) \
+    X(gpio_isr_handler_remove) \
+    X(gpio_reset_pin) \
     X(graceloader_display_register_callbacks) \
     X(graceloader_get_install_basepath) \
+    X(graceloader_usb_phy_select) \
     X(__gtdf2) \
     X(heap_caps_aligned_alloc) \
     X(heap_caps_aligned_calloc) \
@@ -335,6 +345,7 @@
     X(usb_del_phy) \
     X(usb_new_phy) \
     X(usb_serial_jtag_driver_install) \
+    X(usb_serial_jtag_driver_uninstall) \
     X(usb_serial_jtag_read_bytes) \
     X(usb_serial_jtag_wait_tx_done) \
     X(usleep) \
@@ -359,4 +370,5 @@
     X(xTaskDelayUntil) \
     X(xTaskGenericNotify) \
     X(xTaskGetTickCount) \
+    X(xTaskGetCurrentTaskHandle) \
 

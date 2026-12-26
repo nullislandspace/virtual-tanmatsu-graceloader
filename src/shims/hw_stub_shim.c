@@ -80,6 +80,48 @@ void trap_gpio_install_isr_service(cpu_t *cpu) {
     ret_u32(cpu, ESP_OK);
 }
 
+// GPIO no-ops for TinyUSB's VBUS monitor (tinyusb_vbus_monitor.c): no
+// physical VBUS pin here, so configuration succeeds, level reads as 0,
+// and interrupt handlers simply never fire -- the same graceful answer as
+// gpio_install_isr_service() above.
+void trap_gpio_config(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+void trap_gpio_get_level(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, 0);
+}
+void trap_gpio_intr_disable(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+void trap_gpio_intr_enable(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+void trap_gpio_isr_handler_add(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+void trap_gpio_isr_handler_remove(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+void trap_gpio_reset_pin(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+
+// graceloader_usb_phy_select: the virtual loader has no USB PHY to
+// switch (no DW/full-speed device mode, no serial/JTAG teardown), so
+// this always fails. The app must check the return and stay on the
+// debug console.
+void trap_graceloader_usb_phy_select(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, 0);  // false
+}
+
 // MIPI DSI register access (bool mipi_dsi_hal_host_gen_read_timed_out(hal)):
 // used by the ST7701 driver to read the panel's VCOM OTP. No DSI here, so
 // "no timeout" is the answer that lets the caller fall back to its default.

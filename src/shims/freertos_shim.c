@@ -99,6 +99,13 @@ void trap_xTaskGetTickCount(cpu_t *cpu) {
     ret_u32(cpu, (uint32_t)(esp_timer_get_time() / FREERTOS_TICK_PERIOD_US));
 }
 
+void trap_xTaskGetCurrentTaskHandle(cpu_t *cpu) {
+    // No per-task identity is tracked here; the only caller in the app is
+    // TinyUSB's task bookkeeping, which never actually starts in the
+    // virtual loader (graceloader_usb_phy_select fails), so NULL is safe.
+    ret_ptr(cpu, NULL);
+}
+
 void trap_vTaskDelay(cpu_t *cpu) {
     TickType_t ticks = arg_u32(cpu, 0);
     freertos_compat_wait_ticks(ticks);

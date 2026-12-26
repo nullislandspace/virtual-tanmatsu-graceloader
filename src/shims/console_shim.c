@@ -41,6 +41,11 @@ void trap_usb_serial_jtag_driver_install(cpu_t *cpu) {
     ret_u32(cpu, ESP_OK);
 }
 
+void trap_usb_serial_jtag_driver_uninstall(cpu_t *cpu) {
+    (void)cpu;
+    ret_u32(cpu, ESP_OK);
+}
+
 void trap_usb_serial_jtag_read_bytes(cpu_t *cpu) {
     uint8_t  *out        = (uint8_t *)arg_ptr(cpu, 0);
     size_t const want    = (size_t)arg_u32(cpu, 1);

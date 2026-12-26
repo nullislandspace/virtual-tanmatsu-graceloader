@@ -29,6 +29,18 @@ void trap__esp_error_check_failed(cpu_t *cpu) {
     esp_error_check_failed(err, file, line, func, expr);
 }
 
+void trap___assert_func(cpu_t *cpu) {
+    // __assert_func(file, line, func, cond): report like the real one,
+    // then halt the guest instead of returning.
+    char const *file = (char const *)arg_ptr(cpu, 0);
+    int         line = arg_i32(cpu, 1);
+    char const *func = (char const *)arg_ptr(cpu, 2);
+    char const *cond = (char const *)arg_ptr(cpu, 3);
+    fprintf(stderr, "%s:%d: %s: Assertion '%s' failed\n",
+            file ? file : "", line, func ? func : "", cond ? cond : "");
+    cpu->halted = true;
+}
+
 void trap_esp_err_to_name(cpu_t *cpu) {
     ret_ptr(cpu, (void *)esp_err_to_name((esp_err_t)arg_i32(cpu, 0)));
 }

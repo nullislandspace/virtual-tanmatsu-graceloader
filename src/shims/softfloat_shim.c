@@ -101,6 +101,11 @@ void trap___udivdi3(cpu_t *cpu) {
     ret_u64(cpu, arg_u64(cpu, 0) / arg_u64(cpu, 2));
 }
 
+void trap___ashldi3(cpu_t *cpu) {
+    // 64-bit value in a0/a1, shift in a2 (named-argument packing).
+    ret_u64(cpu, (uint64_t)arg_i64(cpu, 0) << (unsigned)arg_i32(cpu, 2));
+}
+
 void trap___unorddf2(cpu_t *cpu) {
     // libgcc convention: 1 when the comparison is unordered (either side is a
     // NaN), 0 otherwise. Unlike the __*df2 comparators above, this one is a
