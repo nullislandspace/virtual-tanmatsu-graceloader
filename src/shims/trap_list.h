@@ -176,6 +176,9 @@
     X(gpio_reset_pin) \
     X(graceloader_display_register_callbacks) \
     X(graceloader_get_install_basepath) \
+    X(graceloader_module_entrypoint) \
+    X(graceloader_module_load) \
+    X(graceloader_module_unload) \
     X(graceloader_usb_phy_select) \
     X(__gtdf2) \
     X(heap_caps_aligned_alloc) \
