@@ -164,6 +164,7 @@ add_library(emu_shims STATIC
     src/shims/esp_lcd_shim.c
     src/shims/hw_stub_shim.c
     src/shims/module_shim.c
+    src/shims/app_builtin.c
 )
 
 add_executable(graceloader-emulator

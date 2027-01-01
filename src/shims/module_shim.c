@@ -6,8 +6,11 @@
 // for DT_NEEDED libraries, so a module's own .init_array/.fini_array
 // (itself the "executable") would never run. Relocation resolves the
 // module's only DT_NEEDED (liball.so) against the same builtin trap
-// library app.so uses, so a module resolves symbols only against the
-// emulator's traps and its own code, not app.so or other modules.
+// library app.so uses, then against the app.so builtin built by
+// app_builtin.c after kbelf_dyn_load (so a module can call into
+// app.so). A module still cannot call into another module: its
+// undefined symbols resolve only against its own code, the traps
+// and app.so.
 //
 // The handle handed back to the guest lives in guest memory
 // (guest_mem_calloc), like FreeRTOS handles: guest registers are 32
@@ -26,6 +29,7 @@
 #include "guest_mem.h"
 #include "kbelf.h"
 #include "trap.h"
+#include "app_builtin.h"
 
 typedef struct {
     kbelf_file file;
@@ -87,6 +91,10 @@ void trap_graceloader_module_load(cpu_t *cpu) {
     if (ok) {
         for (size_t i = 0; i < kbelfx_builtin_libs_len; i++)
             ok = kbelf_reloc_add_builtin(reloc, kbelfx_builtin_libs[i]) && ok;
+        // Last: app.so builtin, so own symbols > traps > app.so.
+        kbelf_builtin_lib const *app_lib = emu_app_builtin();
+        if (app_lib)
+            ok = kbelf_reloc_add_builtin(reloc, app_lib) && ok;
         ok = kbelf_reloc_add(reloc, file, inst) && ok;
         ok = kbelf_reloc_perform(reloc) && ok;
         kbelf_reloc_destroy(reloc);

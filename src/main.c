@@ -19,6 +19,7 @@
 #include "fsroot.h"
 #include "guest_mem.h"
 #include "kbelf.h"
+#include "app_builtin.h"
 
 extern void kbelfx_host_init(void);
 
@@ -178,6 +179,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "failed to load/link %s\n", app_path);
         return 1;
     }
+    // Build the app.so builtin so modules loaded later can call into app.so.
+    // Non-fatal: the app itself does not depend on it.
+    if (!emu_build_app_builtin(dyn))
+        fprintf(stderr, "no app builtin built; modules cannot call into app.so\n");
 
     cpu_t cpu;
     cpu_reset(&cpu);
