@@ -85,7 +85,25 @@ def find_source(target: str, index: dict[str, list[str]]) -> str | None:
     if tails:
         return min(tails, key=lambda p: (p.count("/"), len(p)))
     if same_name:
+        # Two model.bin files with the same basename (barista_model.bin vs
+        # tinystories_model.bin): prefer a candidate whose parent directory
+        # matches the target's stem (barista/ vs tinystories/).
+        stem = target.split("_")[0]
+        preferred = [p for p in same_name if stem in p.split("/")]
+        if preferred:
+            return min(preferred, key=lambda p: (p.count("/"), len(p)))
         return min(same_name, key=lambda p: (p.count("/"), len(p)))
+    # No file with the target's exact name (barista_model.bin is staged
+    # from models/barista/assets/model.bin): fall back to the suffix
+    # after the first underscore, preferring a path whose component
+    # matches the target's stem (barista/ vs tinystories/).
+    stem, _, suffix = target.partition("_")
+    if suffix and suffix in index:
+        candidates = index[suffix]
+        preferred = [p for p in candidates if stem in p.split("/")]
+        pool = preferred or candidates
+        if len(pool) == 1 or preferred:
+            return min(pool, key=lambda p: (p.count("/"), len(p)))
     return None
 
 

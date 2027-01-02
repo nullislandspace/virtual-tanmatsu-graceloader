@@ -49,6 +49,7 @@
     X(bsp_i2c_primary_bus_get_handle) \
     X(bsp_i2c_primary_bus_release) \
     X(bsp_input_set_backlight_brightness) \
+    X(bsp_input_inject_event) \
     X(bsp_led_clear) \
     X(bsp_led_get_count) \
     X(bsp_led_send) \
@@ -123,6 +124,7 @@
     X(esp_vfs_fat_sdcard_unmount) \
     X(exp2) \
     X(expf) \
+    X(erff) \
     X(__extendsfdf2) \
     X(fastclose) \
     X(fastopen) \

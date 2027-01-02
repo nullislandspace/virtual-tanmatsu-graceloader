@@ -22,6 +22,7 @@
 #include "app_builtin.h"
 
 extern void kbelfx_host_init(void);
+extern void freertos_init_main_task(void);
 
 static void run_init_funcs(cpu_t *cpu, kbelf_dyn dyn, size_t len, kbelf_addr (*get)(kbelf_dyn, size_t)) {
     for (size_t i = 0; i < len; i++) {
@@ -148,6 +149,7 @@ int main(int argc, char **argv) {
     guest_mem_init();
     kbelfx_host_init();
     freertos_compat_mark_main_thread();
+    freertos_init_main_task();
 
     // The app may be named the way the real graceloader names it -- a guest
     // path such as /sd/apps/at.cavac.synthminer/app.so, which fsroot_translate

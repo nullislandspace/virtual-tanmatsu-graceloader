@@ -66,7 +66,8 @@ void trap_xQueueGenericSend(cpu_t *cpu) {
 }
 
 void trap_xQueueReceive(cpu_t *cpu) {
-    ret_u32(cpu, (uint32_t)xQueueReceive(arg_ptr(cpu, 0), arg_ptr(cpu, 1), arg_u32(cpu, 2)));
+    uint32_t r = (uint32_t)xQueueReceive(arg_ptr(cpu, 0), arg_ptr(cpu, 1), arg_u32(cpu, 2));
+    ret_u32(cpu, r);
 }
 
 void trap_xQueueSemaphoreTake(cpu_t *cpu) {
@@ -97,13 +98,6 @@ void trap_xTaskGetTickCount(cpu_t *cpu) {
     // ticks with configTICK_RATE_HZ, so this has to run at the same rate or
     // every tick delta it measures is 10x what it meant.
     ret_u32(cpu, (uint32_t)(esp_timer_get_time() / FREERTOS_TICK_PERIOD_US));
-}
-
-void trap_xTaskGetCurrentTaskHandle(cpu_t *cpu) {
-    // No per-task identity is tracked here; the only caller in the app is
-    // TinyUSB's task bookkeeping, which never actually starts in the
-    // virtual loader (graceloader_usb_phy_select fails), so NULL is safe.
-    ret_ptr(cpu, NULL);
 }
 
 void trap_vTaskDelay(cpu_t *cpu) {
@@ -148,6 +142,23 @@ typedef struct task_ctrl {
 // The task currently executing on this host thread, so vTaskDelete(NULL) and
 // self-notification know which task_ctrl_t they are.
 static __thread task_ctrl_t *t_self;
+
+// The top-level app task also needs an identity: xTaskGetCurrentTaskHandle
+// must return a real handle and ulTaskNotifyTake must wait for a worker
+// task's notification, or a dual-core matvec caller never waits and the
+// worker races the next job. Created once by main.c before the app runs.
+static task_ctrl_t *s_main_tcb;
+
+void freertos_init_main_task(void) {
+    s_main_tcb = guest_mem_calloc(sizeof(task_ctrl_t), _Alignof(task_ctrl_t));
+    if (s_main_tcb == NULL) return;
+    pthread_mutex_init(&s_main_tcb->notify_mutex, NULL);
+    t_self = s_main_tcb;
+}
+
+void trap_xTaskGetCurrentTaskHandle(cpu_t *cpu) {
+    ret_ptr(cpu, s_main_tcb);
+}
 
 typedef struct {
     task_ctrl_t *tcb;

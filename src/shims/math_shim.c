@@ -50,6 +50,9 @@ void trap_log10f(cpu_t *cpu) {
 void trap_expf(cpu_t *cpu) {
     ret_f32(cpu, expf(arg_f32(cpu, 0)));
 }
+void trap_erff(cpu_t *cpu) {
+    ret_f32(cpu, erff(arg_f32(cpu, 0)));
+}
 void trap_hypotf(cpu_t *cpu) {
     ret_f32(cpu, hypotf(arg_f32(cpu, 0), arg_f32(cpu, 1)));
 }

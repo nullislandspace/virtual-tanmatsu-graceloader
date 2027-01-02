@@ -17,11 +17,14 @@
 #include "cpu.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include "trap.h"
 
 void trap_gl_input_get_queue(cpu_t *cpu) {
-    ret_u32(cpu, (uint32_t)bsp_input_get_queue((QueueHandle_t *)arg_ptr(cpu, 0)));
+    QueueHandle_t *out = (QueueHandle_t *)arg_ptr(cpu, 0);
+    uint32_t r = (uint32_t)bsp_input_get_queue(out);
+    ret_u32(cpu, r);
 }
 void trap_gl_input_read_navigation_key(cpu_t *cpu) {
     ret_u32(
